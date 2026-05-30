@@ -1,0 +1,680 @@
+import React, { useMemo, useState } from "react";
+import { jsPDF } from "jspdf";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { motion } from "framer-motion";
+import {
+  AlertTriangle,
+  ArrowDownRight,
+  BarChart3,
+  FileDown,
+  Gauge,
+  ImageDown,
+  PackageX,
+  Search,
+  Upload,
+} from "lucide-react";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  CartesianGrid,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
+} from "recharts";
+
+const IDEAL_RUPTURA = 0.05;
+
+const COLORS = {
+  faltaProducao: "#2563eb",
+  perdaVenda: "#f97316",
+  rupturaTotal: "#dc2626",
+  margem: "#059669",
+};
+
+const PIE_COLORS = ["#2563eb", "#f97316", "#059669", "#dc2626", "#7c3aed", "#0891b2"];
+const BAR_COLORS = ["#dc2626", "#ea580c", "#f97316", "#f59e0b", "#2563eb", "#3b82f6", "#0ea5e9", "#16a34a", "#7c3aed", "#64748b"];
+
+const summaries = [
+  { mes: "Fev/26", fatLiquido: 13696777.61, faltaProducao: 3182461, demandaTotal: 20242134.61 },
+  { mes: "Mar/26", fatLiquido: 17043614, faltaProducao: 4043399, demandaTotal: 23484844.36 },
+  { mes: "Abr/26", fatLiquido: 17723386, faltaProducao: 2334251, demandaTotal: 21707400.9 },
+];
+
+const records = [
+  { mes: "Fev/26", codigo: "PASRPNZPT13001", descricao: "SUCO DE UVA TINTO RECONSTITUÍDO 6X1,35L PANIZZON", categoria: "Sucos", mediaDia: 3203.86, preco: 49, diasNegativos: 10, perdaVenda: 1883867.07, criticidade: "Crítica" },
+  { mes: "Fev/26", codigo: "PASRSFPT14003", descricao: "SUCO MISTO DE MANGA E MAÇÃ 6X1,4L SABORMANGA", categoria: "Sucos", mediaDia: 206.31, preco: 50.39, diasNegativos: 16, perdaVenda: 199596.17, criticidade: "Crítica" },
+  { mes: "Fev/26", codigo: "PAVSRSV05001", descricao: "VINAGRE BALSÂMICO 12X500ML ROSINA", categoria: "Vinagres", mediaDia: 52.79, preco: 130.13, diasNegativos: 19, perdaVenda: 156626.97, criticidade: "Crítica" },
+  { mes: "Fev/26", codigo: "PASIPNZV10001", descricao: "SUCO DE UVA TINTO 12X1L PANIZZON", categoria: "Sucos", mediaDia: 127.3, preco: 101.66, diasNegativos: 9, perdaVenda: 139764.99, criticidade: "Alta" },
+  { mes: "Fev/26", codigo: "PASRSFPT14002", descricao: "SUCO DE MAÇÃ 6X1,4L SABORMAÇÃ", categoria: "Sucos", mediaDia: 293.96, preco: 52.44, diasNegativos: 7, perdaVenda: 129495.91, criticidade: "Alta" },
+  { mes: "Fev/26", codigo: "PAVSRSPT07004", descricao: "VINAGRE DE ÁLCOOL 12X750ML FARDO ROSINA", categoria: "Vinagres", mediaDia: 1008.83, preco: 17.75, diasNegativos: 5, perdaVenda: 107425.62, criticidade: "Alta" },
+  { mes: "Fev/26", codigo: "PAVMSMV07004", descricao: "VINHO DE MESA TINTO SUAVE 12X750ML SAN MARTIN", categoria: "Vinhos", mediaDia: 106.94, preco: 90.55, diasNegativos: 6, perdaVenda: 69726.67, criticidade: "Alta" },
+  { mes: "Fev/26", codigo: "OUTFEV", descricao: "OUTROS PRODUTOS COM RUPTURA - FEV/26", categoria: "Outros", mediaDia: 0, preco: 0, diasNegativos: 0, perdaVenda: 256392.6, criticidade: "Média" },
+
+  { mes: "Mar/26", codigo: "PASRSFPT13004", descricao: "SUCO MISTO DE UVA E MAÇÃ RECONSTITUÍDO 6X1,35L SABORUVA", categoria: "Sucos", mediaDia: 1002.93, preco: 45.49, diasNegativos: 15, perdaVenda: 821230.47, criticidade: "Crítica" },
+  { mes: "Mar/26", codigo: "PASRPNZPT13001", descricao: "SUCO DE UVA TINTO RECONSTITUÍDO 6X1,35L PANIZZON", categoria: "Sucos", mediaDia: 3203.86, preco: 49, diasNegativos: 4, perdaVenda: 753546.83, criticidade: "Crítica" },
+  { mes: "Mar/26", codigo: "PASRSFPT14002", descricao: "SUCO DE MAÇÃ 6X1,4L SABORMAÇÃ", categoria: "Sucos", mediaDia: 293.96, preco: 52.44, diasNegativos: 9, perdaVenda: 166494.75, criticidade: "Alta" },
+  { mes: "Mar/26", codigo: "PASRPNZPT09001", descricao: "SUCO DE UVA TINTO 12X900ML PANIZZON", categoria: "Sucos", mediaDia: 158.1, preco: 70.98, diasNegativos: 11, perdaVenda: 148120.97, criticidade: "Crítica" },
+  { mes: "Mar/26", codigo: "PAVMSMV07004", descricao: "VINHO DE MESA TINTO SUAVE 12X750ML SAN MARTIN", categoria: "Vinhos", mediaDia: 106.94, preco: 90.55, diasNegativos: 10, perdaVenda: 116211.12, criticidade: "Crítica" },
+  { mes: "Mar/26", codigo: "PAVMSMPT14002", descricao: "VINHO DE MESA TINTO SUAVE 6X1,4L PET SAN MARTIN", categoria: "Vinhos", mediaDia: 103.32, preco: 54.91, diasNegativos: 10, perdaVenda: 68078.12, criticidade: "Crítica" },
+  { mes: "Mar/26", codigo: "OUTMAR", descricao: "OUTROS PRODUTOS COM RUPTURA - MAR/26", categoria: "Outros", mediaDia: 0, preco: 0, diasNegativos: 0, perdaVenda: 324149.11, criticidade: "Média" },
+
+  { mes: "Abr/26", codigo: "PASRPNZPT13001", descricao: "SUCO DE UVA TINTO RECONSTITUÍDO 6X1,35L PANIZZON", categoria: "Sucos", mediaDia: 3203.86, preco: 49, diasNegativos: 4, perdaVenda: 753546.83, criticidade: "Crítica" },
+  { mes: "Abr/26", codigo: "PAVSRSPT07003", descricao: "VINAGRE DE MAÇÃ 12X750ML FARDO ROSINA", categoria: "Vinagres", mediaDia: 394.67, preco: 31.44, diasNegativos: 16, perdaVenda: 238255.24, criticidade: "Crítica" },
+  { mes: "Abr/26", codigo: "PAVMSMV07004", descricao: "VINHO DE MESA TINTO SUAVE 12X750ML SAN MARTIN", categoria: "Vinhos", mediaDia: 106.94, preco: 90.55, diasNegativos: 18, perdaVenda: 209180.02, criticidade: "Crítica" },
+  { mes: "Abr/26", codigo: "PASRSFPT14002", descricao: "SUCO DE MAÇÃ 6X1,4L SABORMAÇÃ", categoria: "Sucos", mediaDia: 293.96, preco: 52.44, diasNegativos: 4, perdaVenda: 73997.67, criticidade: "Média" },
+  { mes: "Abr/26", codigo: "PASIPNZV10001", descricao: "SUCO DE UVA TINTO 12X1L PANIZZON", categoria: "Sucos", mediaDia: 127.3, preco: 101.66, diasNegativos: 4, perdaVenda: 62117.77, criticidade: "Média" },
+  { mes: "Abr/26", codigo: "PASRSFPT13004", descricao: "SUCO MISTO DE UVA E MAÇÃ RECONSTITUÍDO 6X1,35L SABORUVA", categoria: "Sucos", mediaDia: 1002.93, preco: 45.49, diasNegativos: 1, perdaVenda: 54748.7, criticidade: "Média" },
+  { mes: "Abr/26", codigo: "OUTABR", descricao: "OUTROS PRODUTOS COM RUPTURA - ABR/26", categoria: "Outros", mediaDia: 0, preco: 0, diasNegativos: 0, perdaVenda: 258718.37, criticidade: "Média" },
+];
+
+function n(value) {
+  const x = Number(value);
+  return Number.isFinite(x) ? x : 0;
+}
+
+function money(value) {
+  return n(value).toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    maximumFractionDigits: 0,
+  });
+}
+
+function shortMoney(value) {
+  const x = n(value);
+  if (Math.abs(x) >= 1000000) {
+    return `R$ ${(x / 1000000).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} mi`;
+  }
+  if (Math.abs(x) >= 1000) {
+    return `R$ ${(x / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mil`;
+  }
+  return money(x);
+}
+
+function pct(value) {
+  return `${(n(value) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+}
+
+function getFilteredSummaries(sourceSummaries, selectedMonth) {
+  return sourceSummaries.filter((s) => selectedMonth === "Todos" || s.mes === selectedMonth);
+}
+
+function getFilteredRecords(sourceRecords, { search = "", selectedMonth = "Todos", selectedCategory = "Todas", selectedCriticality = "Todas" }) {
+  const term = search.toLowerCase();
+  return sourceRecords
+    .filter((r) => {
+      const matchSearch = `${r.codigo} ${r.descricao} ${r.categoria} ${r.mes}`.toLowerCase().includes(term);
+      const matchMonth = selectedMonth === "Todos" || r.mes === selectedMonth;
+      const matchCategory = selectedCategory === "Todas" || r.categoria === selectedCategory;
+      const matchCriticality = selectedCriticality === "Todas" || r.criticidade === selectedCriticality;
+      return matchSearch && matchMonth && matchCategory && matchCriticality;
+    })
+    .sort((a, b) => n(b.perdaVenda) - n(a.perdaVenda));
+}
+
+function calculateKpis(filteredSummaries, filteredRecords, margensMes) {
+  const faltaProducao = filteredSummaries.reduce((acc, s) => acc + n(s.faltaProducao), 0);
+  const demandaTotal = filteredSummaries.reduce((acc, s) => acc + n(s.demandaTotal), 0);
+  const perdaVenda = filteredRecords.reduce((acc, r) => acc + n(r.perdaVenda), 0);
+  const rupturaTotal = faltaProducao + perdaVenda;
+  const rupturaPercentual = demandaTotal ? rupturaTotal / demandaTotal : 0;
+  const distanciaIdeal = Math.max(0, rupturaPercentual - IDEAL_RUPTURA);
+  const margemCashPerdida = filteredSummaries.reduce((acc, s) => {
+    const perdaMes = filteredRecords.filter((r) => r.mes === s.mes).reduce((sum, r) => sum + n(r.perdaVenda), 0);
+    const rupturaMes = n(s.faltaProducao) + perdaMes;
+    const margem = n(margensMes[s.mes]) / 100;
+    return acc + rupturaMes * margem;
+  }, 0);
+
+  return { faltaProducao, demandaTotal, perdaVenda, rupturaTotal, rupturaPercentual, distanciaIdeal, margemCashPerdida };
+}
+
+function buildMonthlyData(filteredSummaries, filteredRecords, margensMes) {
+  return filteredSummaries.map((s) => {
+    const perdaMes = filteredRecords.filter((r) => r.mes === s.mes).reduce((acc, r) => acc + n(r.perdaVenda), 0);
+    const rupturaTotal = n(s.faltaProducao) + perdaMes;
+    const margemCash = rupturaTotal * (n(margensMes[s.mes]) / 100);
+    return {
+      mes: s.mes,
+      faltaProducao: Math.round(n(s.faltaProducao)),
+      perdaVenda: Math.round(perdaMes),
+      rupturaTotal: Math.round(rupturaTotal),
+      margemCash: Math.round(margemCash),
+    };
+  });
+}
+
+function assertClose(actual, expected, label, tolerance = 0.01) {
+  if (Math.abs(actual - expected) > tolerance) {
+    console.error(`Teste falhou: ${label}. Esperado ${expected}, recebido ${actual}`);
+  }
+}
+
+function runSelfTests() {
+  const testMargins = { "Fev/26": 30, "Mar/26": 30, "Abr/26": 30 };
+  const febSummary = getFilteredSummaries(summaries, "Fev/26");
+  const febRecords = getFilteredRecords(records, { selectedMonth: "Fev/26" });
+  const febKpis = calculateKpis(febSummary, febRecords, testMargins);
+
+  const expectedFebLoss = records.filter((r) => r.mes === "Fev/26").reduce((acc, r) => acc + r.perdaVenda, 0);
+  assertClose(febKpis.perdaVenda, expectedFebLoss, "perda de venda de Fev/26");
+  assertClose(febKpis.rupturaTotal, summaries[0].faltaProducao + expectedFebLoss, "ruptura total de Fev/26");
+  assertClose(febKpis.margemCashPerdida, (summaries[0].faltaProducao + expectedFebLoss) * 0.3, "margem cash de Fev/26");
+
+  const sucos = getFilteredRecords(records, { selectedCategory: "Sucos" });
+  const allSummaries = getFilteredSummaries(summaries, "Todos");
+  const sucosKpis = calculateKpis(allSummaries, sucos, testMargins);
+  const expectedSucosLoss = records.filter((r) => r.categoria === "Sucos").reduce((acc, r) => acc + r.perdaVenda, 0);
+  assertClose(sucosKpis.perdaVenda, expectedSucosLoss, "filtro de categoria Sucos");
+
+  const monthly = buildMonthlyData(febSummary, febRecords, testMargins);
+  assertClose(monthly[0].margemCash, Math.round((summaries[0].faltaProducao + expectedFebLoss) * 0.3), "monthlyData margem cash");
+}
+
+runSelfTests();
+
+function StatusBadge({ value }) {
+  const cls = {
+    Crítica: "bg-red-100 text-red-700 border-red-200",
+    Alta: "bg-amber-100 text-amber-700 border-amber-200",
+    Média: "bg-slate-100 text-slate-700 border-slate-200",
+  }[value] || "bg-slate-100 text-slate-700 border-slate-200";
+
+  return <Badge variant="outline" className={`${cls} rounded-full`}>{value}</Badge>;
+}
+
+function KpiCard({ title, value, helper, icon, tone = "default" }) {
+  const valueClass = tone === "red" ? "text-red-700" : tone === "green" ? "text-emerald-700" : "text-slate-900";
+  return (
+    <Card className="rounded-2xl shadow-sm border-slate-200">
+      <CardContent className="p-5">
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-slate-500">{title}</p>
+          {icon}
+        </div>
+        <p className={`text-2xl font-bold mt-3 ${valueClass}`}>{value}</p>
+        <p className="text-sm mt-1 text-slate-600">{helper}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function CockpitRuptura() {
+  const [search, setSearch] = useState("");
+  const [selectedMonth, setSelectedMonth] = useState("Todos");
+  const [selectedCategory, setSelectedCategory] = useState("Todas");
+  const [selectedCriticality, setSelectedCriticality] = useState("Todas");
+  const [margensMes, setMargensMes] = useState({ "Fev/26": 30, "Mar/26": 30, "Abr/26": 30 });
+  const [message, setMessage] = useState("");
+
+  const months = ["Fev/26", "Mar/26", "Abr/26"];
+  const categories = ["Outros", "Sucos", "Vinagres", "Vinhos"];
+
+  const filteredSummaries = useMemo(() => getFilteredSummaries(summaries, selectedMonth), [selectedMonth]);
+
+  const filteredRecords = useMemo(
+    () => getFilteredRecords(records, { search, selectedMonth, selectedCategory, selectedCriticality }),
+    [search, selectedMonth, selectedCategory, selectedCriticality]
+  );
+
+  const kpis = useMemo(() => calculateKpis(filteredSummaries, filteredRecords, margensMes), [filteredSummaries, filteredRecords, margensMes]);
+
+  const monthlyData = useMemo(() => buildMonthlyData(filteredSummaries, filteredRecords, margensMes), [filteredSummaries, filteredRecords, margensMes]);
+
+  const pieData = [
+    { name: "Falta produção", value: Math.round(kpis.faltaProducao) },
+    { name: "Perda de venda", value: Math.round(kpis.perdaVenda) },
+    { name: "Margem cash perdida", value: Math.round(kpis.margemCashPerdida) },
+  ];
+
+  const pareto = filteredRecords.slice(0, 10).map((r) => ({
+    codigo: r.codigo,
+    produto: r.descricao.length > 34 ? `${r.descricao.slice(0, 34)}...` : r.descricao,
+    perdaVenda: Math.round(n(r.perdaVenda)),
+  }));
+
+  function exportCsv() {
+    const header = ["Mês", "Código", "Descrição", "Categoria", "Média/dia", "Preço", "Dias negativos", "Perda de venda"];
+    const rows = filteredRecords.map((r) => [r.mes, r.codigo, r.descricao, r.categoria, r.mediaDia, r.preco, r.diasNegativos, r.perdaVenda]);
+    const csv = [header, ...rows]
+      .map((line) => line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(";"))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "cockpit_ruptura_filtrado.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function addPdfText(pdf, text, x, y, options = {}) {
+    const safeText = String(text ?? "");
+    pdf.text(safeText, x, y, options);
+  }
+
+  function exportPdf() {
+    try {
+      setMessage("Gerando PDF programático. Aguarde...");
+
+      const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 10;
+      let y = 12;
+
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(16);
+      addPdfText(pdf, "Cockpit de Ruptura: Venda Perdida + Falta Produção", margin, y);
+
+      y += 8;
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(9);
+      addPdfText(pdf, `Filtros: mês=${selectedMonth}; categoria=${selectedCategory}; criticidade=${selectedCriticality}; busca=${search || "-"}`, margin, y);
+
+      y += 10;
+      const cardW = (pageWidth - margin * 2 - 10) / 3;
+      const cardH = 22;
+      const cards = [
+        ["Falta produção", shortMoney(kpis.faltaProducao)],
+        ["Perda de vendas", shortMoney(kpis.perdaVenda)],
+        ["Ruptura total", shortMoney(kpis.rupturaTotal)],
+        ["% ruptura", pct(kpis.rupturaPercentual)],
+        ["Distância ideal", pct(kpis.distanciaIdeal)],
+        ["Margem cash perdida", shortMoney(kpis.margemCashPerdida)],
+      ];
+
+      cards.forEach((card, idx) => {
+        const col = idx % 3;
+        const row = Math.floor(idx / 3);
+        const x = margin + col * (cardW + 5);
+        const cy = y + row * (cardH + 4);
+        pdf.setDrawColor(220, 226, 235);
+        pdf.roundedRect(x, cy, cardW, cardH, 3, 3);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(8);
+        addPdfText(pdf, card[0], x + 4, cy + 7);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(13);
+        addPdfText(pdf, card[1], x + 4, cy + 16);
+      });
+
+      y += cardH * 2 + 14;
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(12);
+      addPdfText(pdf, "Quadro mensal de ruptura", margin, y);
+      y += 7;
+
+      const tableHeaders = ["Mês", "Falta prod.", "Perda venda", "Ruptura total", "% ruptura", "Margem cash"];
+      const tableRows = monthlyData.map((row) => {
+        const summary = filteredSummaries.find((s) => s.mes === row.mes);
+        const percent = summary?.demandaTotal ? row.rupturaTotal / summary.demandaTotal : 0;
+        return [row.mes, money(row.faltaProducao), money(row.perdaVenda), money(row.rupturaTotal), pct(percent), money(row.margemCash)];
+      });
+
+      const colWidths = [24, 42, 42, 48, 30, 48];
+      pdf.setFontSize(8);
+      pdf.setFont("helvetica", "bold");
+      let x = margin;
+      tableHeaders.forEach((h, i) => {
+        addPdfText(pdf, h, x, y);
+        x += colWidths[i];
+      });
+      y += 5;
+      pdf.setFont("helvetica", "normal");
+      tableRows.forEach((row) => {
+        x = margin;
+        row.forEach((cell, i) => {
+          addPdfText(pdf, cell, x, y);
+          x += colWidths[i];
+        });
+        y += 5;
+      });
+
+      y += 8;
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(12);
+      addPdfText(pdf, "Top produtos por perda de venda", margin, y);
+      y += 7;
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(8);
+      pareto.slice(0, 10).forEach((item, index) => {
+        if (y > pageHeight - 15) {
+          pdf.addPage();
+          y = 15;
+        }
+        const label = `${index + 1}. ${item.produto}`;
+        addPdfText(pdf, label, margin, y);
+        addPdfText(pdf, money(item.perdaVenda), pageWidth - margin - 42, y);
+        y += 5;
+      });
+
+      y += 8;
+      if (y > pageHeight - 25) {
+        pdf.addPage();
+        y = 15;
+      }
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(12);
+      addPdfText(pdf, "Nota explicativa", margin, y);
+      y += 6;
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(8);
+      const notes = [
+        "Falta produção: produtos em carteira/backlog que não foram atendidos por indisponibilidade produtiva.",
+        "Perda de venda: valor perdido por produtos com ruptura no acompanhamento diário; muda conforme filtros.",
+        "Margem cash perdida: calculada sobre a ruptura total = falta produção + perda de venda.",
+      ];
+      notes.forEach((note) => {
+        const lines = pdf.splitTextToSize(note, pageWidth - margin * 2);
+        pdf.text(lines, margin, y);
+        y += lines.length * 4 + 2;
+      });
+
+      pdf.save("cockpit_ruptura.pdf");
+      setMessage("PDF gerado com sucesso: cockpit_ruptura.pdf");
+    } catch (error) {
+      console.error(error);
+      setMessage("Não foi possível gerar o PDF. Exporte o CSV ou tente novamente.");
+    }
+  }
+
+  function handleUploadClick() {
+    setMessage("Prévia estabilizada. O botão de importação está demonstrativo nesta versão. A leitura real de XLSX pode ser recolocada depois com parser separado.");
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 p-6">
+      <div className="max-w-7xl mx-auto space-y-6">
+        <motion.div
+          initial={{ opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col xl:flex-row xl:items-end xl:justify-between gap-4"
+        >
+          <div>
+            <p className="text-sm font-medium text-slate-500">Sistema comercial baseado nas planilhas de ruptura</p>
+            <h1 className="text-3xl font-bold tracking-tight">Cockpit de Ruptura: Venda Perdida + Falta Produção</h1>
+            <p className="text-slate-600 mt-2 max-w-4xl">
+              A ruptura total é composta por <strong>falta produção</strong> mais <strong>perda de venda</strong>. A margem cash perdida é calculada sobre a ruptura total, respeitando a margem digitada por mês.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Button className="rounded-2xl" onClick={handleUploadClick}>
+              <Upload className="w-4 h-4 mr-2" />Adicionar planilhas
+            </Button>
+            <Button variant="outline" className="rounded-2xl" onClick={exportCsv}>
+              <FileDown className="w-4 h-4 mr-2" />Exportar CSV
+            </Button>
+            <Button variant="outline" className="rounded-2xl" onClick={exportPdf}>
+              <ImageDown className="w-4 h-4 mr-2" />Baixar PDF
+            </Button>
+          </div>
+        </motion.div>
+
+        {message && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-3 text-sm text-slate-700">
+            {message}
+          </div>
+        )}
+
+        <Card className="rounded-2xl shadow-sm border-slate-200">
+          <CardContent className="p-5">
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-3">
+              <div className="relative lg:col-span-2">
+                <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+                <Input
+                  className="pl-9 rounded-2xl"
+                  placeholder="Buscar produto, código, mês ou categoria"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+
+              <select className="rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)}>
+                <option value="Todos">Todos os meses</option>
+                {months.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+
+              <select className="rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm" value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)}>
+                <option value="Todas">Todas categorias</option>
+                {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+
+              <select className="rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm" value={selectedCriticality} onChange={(e) => setSelectedCriticality(e.target.value)}>
+                <option value="Todas">Todas criticidades</option>
+                <option value="Crítica">Crítica</option>
+                <option value="Alta">Alta</option>
+                <option value="Média">Média</option>
+              </select>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-4">
+          <KpiCard title="Falta produção" value={shortMoney(kpis.faltaProducao)} helper="Carteira não atendida" icon={<PackageX className="w-5 h-5 text-slate-500" />} />
+          <KpiCard title="Perda de vendas" value={shortMoney(kpis.perdaVenda)} helper="Muda com categoria" icon={<AlertTriangle className="w-5 h-5 text-slate-500" />} />
+          <KpiCard title="Ruptura total" value={shortMoney(kpis.rupturaTotal)} helper="Falta + perda venda" icon={<ArrowDownRight className="w-5 h-5 text-red-500" />} tone="red" />
+          <KpiCard title="% ruptura" value={pct(kpis.rupturaPercentual)} helper="Sobre demanda total" icon={<Gauge className="w-5 h-5 text-slate-500" />} />
+          <KpiCard title="Distância ideal" value={pct(kpis.distanciaIdeal)} helper={`Meta ≤ ${pct(IDEAL_RUPTURA)}`} icon={<Gauge className="w-5 h-5 text-slate-500" />} />
+          <KpiCard title="Margem cash perdida" value={shortMoney(kpis.margemCashPerdida)} helper="Ruptura total × margem" icon={<BarChart3 className="w-5 h-5 text-slate-500" />} tone="green" />
+        </div>
+
+        <Card className="rounded-2xl shadow-sm border-slate-200">
+          <CardContent className="p-5">
+            <h2 className="text-lg font-semibold mb-1">Margem cash por mês</h2>
+            <p className="text-sm text-slate-500 mb-4">Digite a margem em percentual. A margem cash perdida será calculada sobre a ruptura total: falta produção + perda de venda.</p>
+            <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-3">
+              {months.map((m) => (
+                <div key={m} className="bg-slate-100 rounded-2xl p-3">
+                  <label className="text-sm font-semibold text-slate-700">{m}</label>
+                  <div className="flex items-center gap-2 mt-2">
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.1"
+                      value={margensMes[m] ?? 0}
+                      onChange={(e) => setMargensMes((prev) => ({ ...prev, [m]: Number(e.target.value) || 0 }))}
+                      className="rounded-xl"
+                    />
+                    <span className="text-sm text-slate-500">%</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          <Card className="xl:col-span-2 rounded-2xl shadow-sm border-slate-200">
+            <CardContent className="p-5">
+              <h2 className="text-lg font-semibold">Evolução mensal</h2>
+              <p className="text-sm text-slate-500 mb-4">Falta produção, perda de venda, ruptura total e margem cash perdida.</p>
+              <div className="h-80">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={monthlyData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="mes" />
+                    <YAxis tickFormatter={(v) => `${Math.round(v / 1000000)} mi`} />
+                    <Tooltip formatter={(value) => money(value)} />
+                    <Legend />
+                    <Line type="monotone" dataKey="faltaProducao" name="Falta produção" stroke={COLORS.faltaProducao} strokeWidth={3} dot={{ r: 4 }} />
+                    <Line type="monotone" dataKey="perdaVenda" name="Perda de vendas" stroke={COLORS.perdaVenda} strokeWidth={3} dot={{ r: 4 }} />
+                    <Line type="monotone" dataKey="rupturaTotal" name="Ruptura total" stroke={COLORS.rupturaTotal} strokeWidth={3} dot={{ r: 4 }} />
+                    <Line type="monotone" dataKey="margemCash" name="Margem cash perdida" stroke={COLORS.margem} strokeWidth={3} dot={{ r: 4 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-2xl shadow-sm border-slate-200">
+            <CardContent className="p-5">
+              <h2 className="text-lg font-semibold">Composição</h2>
+              <p className="text-sm text-slate-500 mb-4">Rosca colorida com ruptura e margem cash.</p>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={92} paddingAngle={4}>
+                      {pieData.map((entry, index) => <Cell key={entry.name} fill={PIE_COLORS[index % PIE_COLORS.length]} />)}
+                    </Pie>
+                    <Tooltip formatter={(value) => money(value)} />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="space-y-2 mt-2">
+                {pieData.map((p, index) => (
+                  <div key={p.name} className="text-sm bg-slate-100 rounded-xl p-2 flex justify-between items-center">
+                    <span className="flex items-center gap-2">
+                      <span className="w-3 h-3 rounded-full" style={{ backgroundColor: PIE_COLORS[index % PIE_COLORS.length] }} />
+                      {p.name}
+                    </span>
+                    <strong>{shortMoney(p.value)}</strong>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card className="rounded-2xl shadow-sm border-slate-200">
+          <CardContent className="p-5">
+            <h2 className="text-lg font-semibold">Quadro mensal de ruptura</h2>
+            <p className="text-sm text-slate-500 mb-4">A perda de venda respeita os filtros. A falta produção permanece global do mês porque a planilha não abre esse valor por categoria.</p>
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-100 text-slate-600">
+                  <tr>
+                    <th className="text-left p-3 font-semibold">Mês</th>
+                    <th className="text-right p-3 font-semibold">Falta produção</th>
+                    <th className="text-right p-3 font-semibold">Perda de vendas</th>
+                    <th className="text-right p-3 font-semibold">Ruptura total</th>
+                    <th className="text-right p-3 font-semibold">Demanda total</th>
+                    <th className="text-right p-3 font-semibold">% ruptura</th>
+                    <th className="text-right p-3 font-semibold">Distância ideal</th>
+                    <th className="text-right p-3 font-semibold">Margem cash</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredSummaries.map((s) => {
+                    const perdaMes = filteredRecords.filter((r) => r.mes === s.mes).reduce((acc, r) => acc + n(r.perdaVenda), 0);
+                    const rupturaMes = n(s.faltaProducao) + perdaMes;
+                    const margemMes = rupturaMes * (n(margensMes[s.mes]) / 100);
+                    const percMes = n(s.demandaTotal) ? rupturaMes / n(s.demandaTotal) : 0;
+
+                    return (
+                      <tr key={s.mes} className="border-t border-slate-200 hover:bg-white">
+                        <td className="p-3 font-semibold">{s.mes}</td>
+                        <td className="p-3 text-right">{money(s.faltaProducao)}</td>
+                        <td className="p-3 text-right">{money(perdaMes)}</td>
+                        <td className="p-3 text-right font-bold text-red-700">{money(rupturaMes)}</td>
+                        <td className="p-3 text-right">{money(s.demandaTotal)}</td>
+                        <td className="p-3 text-right font-semibold">{pct(percMes)}</td>
+                        <td className="p-3 text-right text-amber-700">{pct(Math.max(0, percMes - IDEAL_RUPTURA))}</td>
+                        <td className="p-3 text-right text-emerald-700 font-semibold">{money(margemMes)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl shadow-sm border-slate-200">
+          <CardContent className="p-5">
+            <h2 className="text-lg font-semibold">Pareto de perda de vendas</h2>
+            <p className="text-sm text-slate-500 mb-4">Barras coloridas com os produtos que mais geram perda de venda no filtro selecionado.</p>
+            <div className="h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={pareto} layout="vertical" margin={{ left: 20, right: 30 }}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis type="number" tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
+                  <YAxis type="category" dataKey="produto" width={210} />
+                  <Tooltip formatter={(value) => money(value)} />
+                  <Bar dataKey="perdaVenda" name="Perda de vendas" radius={[0, 8, 8, 0]}>
+                    {pareto.map((entry, index) => (
+                      <Cell key={`${entry.codigo}-${index}`} fill={BAR_COLORS[index % BAR_COLORS.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl shadow-sm border-slate-200">
+          <CardContent className="p-5">
+            <h2 className="text-lg font-semibold">Nota explicativa</h2>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 text-sm mt-3">
+              <div className="bg-slate-100 rounded-2xl p-4">
+                <p className="font-semibold">1. Falta produção</p>
+                <p className="text-slate-600 mt-1">Produtos em carteira/backlog que não foram atendidos por indisponibilidade produtiva. Entra como ruptura porque representa demanda existente não faturada.</p>
+              </div>
+              <div className="bg-slate-100 rounded-2xl p-4">
+                <p className="font-semibold">2. Perda de venda</p>
+                <p className="text-slate-600 mt-1">Valor perdido por produtos com ruptura no acompanhamento diário. Este bloco muda conforme categoria, produto, mês, busca e criticidade.</p>
+              </div>
+              <div className="bg-slate-100 rounded-2xl p-4">
+                <p className="font-semibold">3. Margem cash perdida</p>
+                <p className="text-slate-600 mt-1">Calculada sobre a ruptura total: falta produção + perda de venda. A margem pode ser digitada por mês.</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl shadow-sm border-slate-200">
+          <CardContent className="p-5">
+            <h2 className="text-lg font-semibold">Tabela de produtos com perda de venda</h2>
+            <p className="text-sm text-slate-500 mb-4">Base filtrada por mês, categoria, criticidade e busca.</p>
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-100 text-slate-600">
+                  <tr>
+                    <th className="text-left p-3 font-semibold">Mês</th>
+                    <th className="text-left p-3 font-semibold">Produto</th>
+                    <th className="text-left p-3 font-semibold">Categoria</th>
+                    <th className="text-right p-3 font-semibold">Média/dia</th>
+                    <th className="text-right p-3 font-semibold">Preço</th>
+                    <th className="text-right p-3 font-semibold">Dias neg.</th>
+                    <th className="text-right p-3 font-semibold">Perda de venda</th>
+                    <th className="text-left p-3 font-semibold">Criticidade</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredRecords.map((r, index) => (
+                    <tr key={`${r.mes}-${r.codigo}-${index}`} className="border-t border-slate-200 hover:bg-white">
+                      <td className="p-3 whitespace-nowrap">{r.mes}</td>
+                      <td className="p-3 min-w-96">
+                        <div className="font-semibold">{r.descricao}</div>
+                        <div className="text-xs text-slate-500">{r.codigo}</div>
+                      </td>
+                      <td className="p-3 whitespace-nowrap">{r.categoria}</td>
+                      <td className="p-3 text-right">{n(r.mediaDia).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}</td>
+                      <td className="p-3 text-right">{r.preco ? money(r.preco) : "-"}</td>
+                      <td className="p-3 text-right font-semibold text-red-600">{r.diasNegativos}</td>
+                      <td className="p-3 text-right font-semibold">{money(r.perdaVenda)}</td>
+                      <td className="p-3"><StatusBadge value={r.criticidade} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
